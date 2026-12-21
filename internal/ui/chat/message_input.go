@@ -50,7 +50,7 @@ type messageInput struct {
 	mentionsList    *mentionsList
 	// sendMessage replaces the API call in tests.
 	sendMessage func(discord.ChannelID, api.SendMessageData) error
-	lastSearch      time.Time
+	lastSearch  time.Time
 
 	typingTimerMu sync.Mutex
 	typingTimer   *time.Timer

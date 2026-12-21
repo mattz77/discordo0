@@ -33,12 +33,41 @@ while ($queue.Count) {
 }
 if (-not (Test-Path "$stage\libdave.dll")) { throw "libdave.dll was not collected" }
 
-foreach ($name in "gcc-libs", "libwinpthread", "libogg", "opus", "opusfile", "portaudio") {
-    if (Test-Path "$Ucrt64\share\licenses\$name") {
-        Copy-Item "$Ucrt64\share\licenses\$name" "$stage\licenses\$name" -Recurse
-    }
+# A binary release has to carry every license; a missing one fails the build.
+function Copy-License([string]$Name, [string]$Source) {
+    if (-not (Test-Path $Source)) { throw "license for $Name not found: $Source" }
+    New-Item -ItemType Directory -Path "$stage\licenses\$Name" -Force | Out-Null
+    Copy-Item $Source "$stage\licenses\$Name" -Recurse
 }
-Copy-Item "$LibDave\licenses\*" "$stage\licenses"
+
+# MSYS2 DLL -> license file or folder under ucrt64\share.
+$dllLicenses = @{
+    "libogg-0.dll"      = "licenses\libogg\*"
+    "libopus-0.dll"     = "licenses\opus\*"
+    "libopusfile-0.dll" = "licenses\opusfile\*"
+    "libportaudio.dll"  = "doc\portaudio\LICENSE.txt"
+}
+foreach ($dll in Get-ChildItem $stage -Filter *.dll) {
+    if ($dll.Name -eq "libdave.dll") { continue }
+    if (-not $dllLicenses.ContainsKey($dll.Name)) { throw "no license mapped for $($dll.Name)" }
+    Copy-License $dll.BaseName "$Ucrt64\share\$($dllLicenses[$dll.Name])"
+}
+# Linked statically into the executable.
+Copy-License "gcc" "$Ucrt64\share\licenses\gcc\*"
+Copy-License "libwinpthread" "$Ucrt64\share\licenses\libwinpthread\*"
+
+if (-not (Test-Path "$LibDave\licenses\libdave")) { throw "libdave licenses not found" }
+Copy-Item "$LibDave\licenses\*" "$stage\licenses" -Recurse
+
+Copy-License "go" "$(go env GOROOT)\LICENSE"
+$modules = go list -deps -f '{{with .Module}}{{if not .Main}}{{.Path}}|{{.Dir}}{{end}}{{end}}' . | Sort-Object -Unique
+if ($LASTEXITCODE -ne 0 -or -not $modules) { throw "go list failed" }
+foreach ($module in $modules) {
+    $path, $dir = $module -split '\|'
+    $files = @(Get-ChildItem $dir -File | Where-Object Name -Match '^(LICEN[CS]E|COPYING|NOTICE|PATENTS)')
+    if (-not ($files.Name -match '^(LICEN[CS]E|COPYING)')) { throw "license for Go module $path not found" }
+    foreach ($file in $files) { Copy-License ($path -replace '/', '_') $file.FullName }
+}
 
 Compress-Archive -Path "$stage\*" -DestinationPath $Output -Force
 $hash = (Get-FileHash $Output -Algorithm SHA256).Hash.ToLower()
