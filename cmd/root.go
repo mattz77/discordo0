@@ -8,6 +8,7 @@ import (
 	"github.com/ayn2op/discordo/internal/config"
 	"github.com/ayn2op/discordo/internal/logger"
 	"github.com/ayn2op/discordo/internal/ui/root"
+	"github.com/ayn2op/discordo/internal/winicon"
 	"github.com/ayn2op/tview"
 	"github.com/diamondburned/arikawa/v3/utils/ws"
 	"github.com/gdamore/tcell/v3"
@@ -61,6 +62,8 @@ func Run() error {
 	}
 	screen.EnablePaste()
 	screen.EnableFocus()
+
+	defer winicon.Apply()()
 
 	tview.Styles = tview.Theme{}
 	app := tview.NewApplication()

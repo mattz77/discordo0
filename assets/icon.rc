@@ -1,0 +1,2 @@
+// Rebuild: windres -F pe-x86-64 -O coff -i assets/icon.rc -o rsrc_windows_amd64.syso
+1 ICON "assets/icon.ico"
