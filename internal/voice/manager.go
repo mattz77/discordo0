@@ -148,6 +148,10 @@ func (vm *VoiceManager) ensureVoiceMgr() error {
 	return nil
 }
 
+func isSameConnectedVoiceChannel(state VoiceState, currentGuildID ariDiscord.GuildID, currentChannelID ariDiscord.ChannelID, guildID ariDiscord.GuildID, channelID ariDiscord.ChannelID) bool {
+	return state == VoiceConnected && currentGuildID == guildID && currentChannelID == channelID
+}
+
 // Join connects to a voice channel and starts the audio pipeline.
 func (vm *VoiceManager) Join(ctx context.Context, guildID ariDiscord.GuildID, channelID ariDiscord.ChannelID) error {
 	if err := vm.ensureVoiceMgr(); err != nil {
@@ -155,6 +159,11 @@ func (vm *VoiceManager) Join(ctx context.Context, guildID ariDiscord.GuildID, ch
 	}
 
 	vm.mu.Lock()
+	if isSameConnectedVoiceChannel(vm.connState, vm.guildID, vm.channelID, guildID, channelID) {
+		vm.mu.Unlock()
+		slog.Debug("already connected to voice channel", "guild_id", guildID, "channel_id", channelID)
+		return nil
+	}
 	if vm.connState != VoiceDisconnected {
 		vm.mu.Unlock()
 		slog.Debug("leaving previous voice channel before joining new one")
@@ -319,6 +328,7 @@ func (vm *VoiceManager) Leave() error {
 	}
 
 	cancel := vm.cancel
+	conn := vm.conn
 	audio := vm.audio
 	mixer := vm.mixer
 	sender := vm.audioSender
@@ -356,9 +366,14 @@ func (vm *VoiceManager) Leave() error {
 		mixer.Close()
 	}
 
-	// RemoveConn closes the connection and removes it from the voice manager.
-	// We intentionally do NOT call conn.Close() separately to avoid a
-	// double-close race that leaves the gateway in a half-torn-down state.
+	if conn != nil {
+		ctx, closeCancel := context.WithTimeout(context.Background(), 5*time.Second)
+		conn.Close(ctx)
+		closeCancel()
+	}
+
+	// RemoveConn only forgets the entry; Conn.Close above performs the
+	// gateway disconnect and invokes the manager's removal callback.
 	vm.voiceMgr.RemoveConn(snowflake.ID(guildID))
 	vm.stopSpeakingTimers()
 	vm.notifyStateChange(VoiceDisconnected)

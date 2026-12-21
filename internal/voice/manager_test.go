@@ -1,12 +1,15 @@
 package voice
 
 import (
+	"context"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	ariDiscord "github.com/diamondburned/arikawa/v3/discord"
+	disgoVoice "github.com/disgoorg/disgo/voice"
+	"github.com/disgoorg/snowflake/v2"
 	"github.com/gordonklaus/portaudio"
 )
 
@@ -25,6 +28,64 @@ func TestIsSilentHonorsVoiceActivity(t *testing.T) {
 	if vm.isSilent(pcm) {
 		t.Fatal("expected silence gating to be disabled when voice activity is off")
 	}
+}
+
+func TestJoinSameConnectedChannelIsIdempotent(t *testing.T) {
+	if !isSameConnectedVoiceChannel(VoiceConnected, ariDiscord.GuildID(1), ariDiscord.ChannelID(2), ariDiscord.GuildID(1), ariDiscord.ChannelID(2)) {
+		t.Fatal("expected repeat join to same connected voice channel to be recognized")
+	}
+	if isSameConnectedVoiceChannel(VoiceConnecting, ariDiscord.GuildID(1), ariDiscord.ChannelID(2), ariDiscord.GuildID(1), ariDiscord.ChannelID(2)) {
+		t.Fatal("connecting state must not be treated as an established connection")
+	}
+	if isSameConnectedVoiceChannel(VoiceConnected, ariDiscord.GuildID(1), ariDiscord.ChannelID(2), ariDiscord.GuildID(1), ariDiscord.ChannelID(3)) {
+		t.Fatal("different target channel must not be treated as the same connection")
+	}
+}
+
+func TestLeaveClosesVoiceConnectionBeforeRemovingIt(t *testing.T) {
+	conn := &closeTrackingVoiceConn{}
+	manager := &removeTrackingVoiceManager{conn: conn}
+	vm := &VoiceManager{
+		voiceMgr:  manager,
+		conn:      conn,
+		connState: VoiceConnected,
+		guildID:   ariDiscord.GuildID(42),
+		channelID: ariDiscord.ChannelID(43),
+	}
+
+	if err := vm.Leave(); err != nil {
+		t.Fatalf("leave voice channel: %v", err)
+	}
+	if !conn.closed {
+		t.Fatal("expected Leave to close the active voice connection")
+	}
+	if len(manager.removed) != 1 || manager.removed[0] != snowflake.ID(42) {
+		t.Fatalf("expected guild connection removed after close, got %v", manager.removed)
+	}
+	if manager.removedBeforeClose[0] {
+		t.Fatal("expected voice connection to be closed before manager removal")
+	}
+}
+
+type closeTrackingVoiceConn struct {
+	disgoVoice.Conn
+	closed bool
+}
+
+func (conn *closeTrackingVoiceConn) Close(context.Context) {
+	conn.closed = true
+}
+
+type removeTrackingVoiceManager struct {
+	disgoVoice.Manager
+	conn               *closeTrackingVoiceConn
+	removed            []snowflake.ID
+	removedBeforeClose []bool
+}
+
+func (manager *removeTrackingVoiceManager) RemoveConn(guildID snowflake.ID) {
+	manager.removed = append(manager.removed, guildID)
+	manager.removedBeforeClose = append(manager.removedBeforeClose, !manager.conn.closed)
 }
 
 func TestFindDeviceByName(t *testing.T) {

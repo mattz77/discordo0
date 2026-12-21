@@ -53,6 +53,7 @@ func newGuildsTree(cfg *config.Config, chatView *View) *guildsTree {
 
 		guildNodeByID:          make(map[discord.GuildID]*tview.TreeNode),
 		channelNodeByID:        make(map[discord.ChannelID]*tview.TreeNode),
+		showAllVoiceUsers:      true,
 		voiceChannelVisibility: make(map[discord.ChannelID]bool),
 	}
 
@@ -347,6 +348,9 @@ func (gt *guildsTree) onSelected(node *tview.TreeNode) {
 		return
 	case discord.GuildID:
 		if gt.toggleExpandedState(node) {
+			if node.IsExpanded() {
+				gt.refreshVoiceChannelUsersForGuild(ref)
+			}
 			return
 		}
 		go gt.chatView.state.MemberState.Subscribe(ref)
@@ -367,8 +371,9 @@ func (gt *guildsTree) onSelected(node *tview.TreeNode) {
 			return
 		}
 
-		// Handle voice channels
-		if channel.Type == discord.GuildVoice || channel.Type == discord.GuildStageVoice {
+		if isVoiceTreeChannel(channel.Type) {
+			// Refresh the sidebar before the asynchronous join starts.
+			gt.syncVoiceChannelUsers(channel.GuildID, channel.ID)
 			gt.chatView.joinVoiceChannel(channel)
 			return
 		}

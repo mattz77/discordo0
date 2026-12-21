@@ -155,7 +155,7 @@ func (vp *voicePanel) preferredHeight() int {
 	pending := vp.pending
 	vp.mu.RUnlock()
 
-	height := 2
+	height := 3
 	if count > 0 {
 		height += min(count, 5)
 	}
@@ -174,6 +174,13 @@ func (vp *voicePanel) render() {
 		builder.Write("Channel: "+vp.channelName, tcell.StyleDefault.Bold(true))
 		builder.NewLine()
 	}
+
+	participantSummary := fmt.Sprintf("Participants: %d", len(vp.order))
+	if len(vp.order) == 0 {
+		participantSummary = "No participants"
+	}
+	builder.Write(participantSummary, tcell.StyleDefault.Dim(true))
+	builder.NewLine()
 
 	firstParticipant := true
 	for _, userID := range vp.order {

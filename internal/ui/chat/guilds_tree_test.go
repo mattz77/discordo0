@@ -92,6 +92,7 @@ func TestGuildsTreeVoiceVisibilityCommands(t *testing.T) {
 		},
 	})
 
+	gt.setAllVoiceUsersVisibility(false)
 	gt.SetCurrentNode(voiceOne)
 	gt.showCurrentVoiceUsers()
 
@@ -113,6 +114,58 @@ func TestGuildsTreeVoiceVisibilityCommands(t *testing.T) {
 	gt.setAllVoiceUsersVisibility(false)
 	assertVoiceUsers(t, voiceUserLabels(gt, discord.ChannelID(10)))
 	assertVoiceUsers(t, voiceUserLabels(gt, discord.ChannelID(11)))
+}
+
+func TestGuildsTreeShowsVoiceParticipantsByDefault(t *testing.T) {
+	view := newGuildTreeTestView(t)
+	gt := view.guildsTree
+	guildID := discord.GuildID(12)
+	channelID := discord.ChannelID(120)
+
+	voiceNode := addVoiceChannelNode(t, view, discord.Channel{
+		ID: channelID, GuildID: guildID, Name: "Lobby", Type: discord.GuildVoice,
+	})
+	addVoiceState(t, view, guildID, discord.VoiceState{
+		UserID: discord.UserID(121), ChannelID: channelID,
+		Member: &discord.Member{User: discord.User{ID: discord.UserID(121), Username: "golf"}},
+	})
+
+	gt.syncVoiceChannelUsers(guildID, channelID)
+	assertVoiceUsers(t, voiceUserLabels(gt, channelID), "golf")
+	if !voiceNode.IsExpanded() {
+		t.Fatal("voice channel with visible participants should be expanded")
+	}
+}
+
+func TestExpandingGuildRefreshesVoiceParticipants(t *testing.T) {
+	view := newGuildTreeTestView(t)
+	gt := view.guildsTree
+	guildID := discord.GuildID(13)
+	channelID := discord.ChannelID(130)
+	channel := discord.Channel{ID: channelID, GuildID: guildID, Name: "Lobby", Type: discord.GuildVoice}
+	if err := view.state.Cabinet.ChannelSet(&channel, true); err != nil {
+		t.Fatalf("set channel: %v", err)
+	}
+
+	guildNode := tview.NewTreeNode("Guild").SetReference(guildID).SetExpandable(true).SetExpanded(false)
+	voiceNode := tview.NewTreeNode("Lobby").SetReference(channelID)
+	guildNode.AddChild(voiceNode)
+	gt.guildNodeByID[guildID] = guildNode
+	gt.channelNodeByID[channelID] = voiceNode
+	gt.GetRoot().AddChild(guildNode)
+
+	addVoiceState(t, view, guildID, discord.VoiceState{
+		UserID: discord.UserID(131), ChannelID: channelID,
+		Member: &discord.Member{User: discord.User{ID: discord.UserID(131), Username: "hotel"}},
+	})
+	gt.syncVoiceChannelUsers(guildID, channelID)
+	addVoiceState(t, view, guildID, discord.VoiceState{
+		UserID: discord.UserID(132), ChannelID: channelID,
+		Member: &discord.Member{User: discord.User{ID: discord.UserID(132), Username: "india"}},
+	})
+
+	gt.onSelected(guildNode)
+	assertVoiceUsers(t, voiceUserLabels(gt, channelID), "hotel", "india")
 }
 
 func TestGuildsTreeVoiceParticipantSelectionIsNoOp(t *testing.T) {
