@@ -186,6 +186,8 @@ bottom = "end"
 leave_voice = "q"
 toggle_mute = "m"
 toggle_deafen = "M"
+# Works from any pane. Some terminals reserve this combination.
+global_toggle_mute = "ctrl+shift+m"
 
 # style = { foreground = "", background = "", attributes = "" or ["",""],  underline = "", underline_color = "" }
 [theme.title]

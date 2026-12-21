@@ -1,68 +1,76 @@
 name: ci
-on: [push, pull_request]
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
 
 permissions:
   contents: read
 
 jobs:
   build:
-    strategy:
-      fail-fast: false
-      matrix:
-        # https://docs.github.com/en/actions/using-github-hosted-runners
-        os:
-          [
-            ubuntu-latest,
-            ubuntu-24.04-arm,
-            windows-latest,
-            macos-latest,
-            macos-15-intel,
-          ]
-    runs-on: ${{ matrix.os }}
+    runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
-      - uses: actions/setup-go@v6
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
         with:
-          go-version: stable
+          go-version-file: go.mod
 
-      - uses: msys2/setup-msys2@v2
-        if: runner.os == 'Windows'
+      - uses: msys2/setup-msys2@44f5200f40cc9c28b5d3fdc83540783f92d61f5e # v2
+        id: msys2
         with:
           msystem: UCRT64
           update: true
           install: >-
             mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-binutils
             mingw-w64-ucrt-x86_64-opus
             mingw-w64-ucrt-x86_64-pkgconf
             mingw-w64-ucrt-x86_64-portaudio
 
-      - name: Add MSYS2 toolchain to PATH
-        if: runner.os == 'Windows'
+      - name: Set up libdave and cgo
         shell: pwsh
         run: |
-          "C:\msys64\ucrt64\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
-          "CC=gcc" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
-          "CGO_ENABLED=1" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
-
-      - name: Install Linux native dependencies
-        if: runner.os == 'Linux'
-        run: sudo apt update && sudo apt install -y libopus-dev libx11-dev pkg-config portaudio19-dev
-
-      - name: Install macOS native dependencies
-        if: runner.os == 'macOS'
-        run: brew install opus portaudio
+          $ucrt = "${{ steps.msys2.outputs.msys2-location }}\ucrt64"
+          $dave = "$env:RUNNER_TEMP\libdave"
+          ./scripts/setup-libdave.ps1 -Destination $dave
+          "$ucrt\bin", "$dave\bin" | Out-File $env:GITHUB_PATH -Encoding utf8 -Append
+          "UCRT64=$ucrt", "LIBDAVE=$dave", "CC=gcc", "CGO_ENABLED=1",
+            "PKG_CONFIG_PATH=$dave\pkgconfig;$ucrt\lib\pkgconfig" |
+            Out-File $env:GITHUB_ENV -Encoding utf8 -Append
 
       - name: Test
-        run: go test -v ./...
+        run: go test ./...
+
+      - name: Vulnerability check
+        run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
 
       - name: Build
-        run: go build -trimpath -ldflags=-s .
+        run: go build -trimpath "-ldflags=-s" -o discordo.exe .
 
-      - uses: actions/upload-artifact@v6
-        if: ${{ github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
+      - name: Package
+        shell: pwsh
+        run: ./scripts/package-windows.ps1 -Ucrt64 $env:UCRT64 -LibDave $env:LIBDAVE
+
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
-          name: discordo_${{ runner.os }}_${{ runner.arch }}
-          path: |
-            discordo
-            discordo.exe
+          name: discordo-windows-x64
+          path: discordo-windows-x64.zip*
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        with:
+          name: discordo-windows-x64
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" discordo-windows-x64.zip* --repo "$GITHUB_REPOSITORY" --generate-notes

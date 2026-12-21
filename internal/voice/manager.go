@@ -239,7 +239,7 @@ func (vm *VoiceManager) Join(ctx context.Context, guildID ariDiscord.GuildID, ch
 	// Initialize audio components.
 	encoder, err := NewOpusEncoder()
 	if err != nil {
-		vm.cleanupConn()
+		vm.abortJoin(conn)
 		vm.notifyStateChange(VoiceDisconnected)
 		return err
 	}
@@ -260,7 +260,7 @@ func (vm *VoiceManager) Join(ctx context.Context, guildID ariDiscord.GuildID, ch
 	if err != nil {
 		cancel()
 		audio.Close()
-		vm.cleanupConn()
+		vm.abortJoin(conn)
 		vm.notifyStateChange(VoiceDisconnected)
 		return fmt.Errorf("failed to start audio capture: %w", err)
 	}
@@ -270,7 +270,7 @@ func (vm *VoiceManager) Join(ctx context.Context, guildID ariDiscord.GuildID, ch
 	if err != nil {
 		cancel()
 		audio.Close()
-		vm.cleanupConn()
+		vm.abortJoin(conn)
 		vm.notifyStateChange(VoiceDisconnected)
 		return fmt.Errorf("failed to start audio playback: %w", err)
 	}
@@ -298,6 +298,16 @@ func (vm *VoiceManager) Join(ctx context.Context, guildID ariDiscord.GuildID, ch
 	go vm.playbackLoop(pipeCtx, playbackCh)
 
 	return nil
+}
+
+// abortJoin leaves the channel when audio setup fails after a successful Open.
+// Close is what sends the gateway disconnect; RemoveConn only forgets the entry.
+// It must not be used when Open itself failed.
+func (vm *VoiceManager) abortJoin(conn disgoVoice.Conn) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	conn.Close(ctx)
+	vm.cleanupConn()
 }
 
 // cleanupConn detaches gateway handlers and removes the disgo connection.

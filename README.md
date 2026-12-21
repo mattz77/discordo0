@@ -1,47 +1,45 @@
-# Discordo &middot; [![discord](https://img.shields.io/discord/1297292231299956788?color=5865F2&logo=discord&logoColor=white)](https://discord.com/invite/VzF9UFn2aB) [![ci](https://github.com/ayn2op/discordo/actions/workflows/ci.yml/badge.svg)](https://github.com/ayn2op/discordo/actions/workflows/ci.yml) [![Go Report Card](https://goreportcard.com/badge/github.com/ayn2op/discordo)](https://goreportcard.com/report/github.com/ayn2op/discordo) [![license](https://img.shields.io/github/license/ayn2op/discordo?logo=github)](https://github.com/ayn2op/discordo/blob/master/LICENSE)
+# Discordo Voice
 
-Discordo is a lightweight, secure, and feature-rich Discord terminal client. Heavily work-in-progress, expect breaking changes.
+A Discord terminal client with voice channel support. It is a fork of [ayn2op/discordo](https://github.com/ayn2op/discordo) (GPL-3.0).
+
+> [!WARNING]
+> Logging in to Discord with a user token from a third-party client is against Discord's Terms of Service and can get your account banned. Use it at your own risk.
 
 ![Preview](.github/preview.png)
 
 ## Installation
 
-### Prebuilt binaries
+### Windows (x64)
 
-You can download and install a [prebuilt binary here](https://nightly.link/ayn2op/discordo/workflows/ci/main) for Windows, macOS, or Linux.
+1. Download `discordo-windows-x64.zip` from the [releases page](https://github.com/mattz77/discordo0/releases).
+2. Compare its SHA256 with the `.sha256` file of the same release.
+3. Extract everything to one folder and run `discordo.exe`. The DLLs must stay next to it.
 
-### Package managers
-
-- Arch Linux: `yay -S discordo-git`
-- Gentoo (available on the guru repos as a live ebuild): `emerge net-im/discordo`
-- FreeBSD: `pkg install discordo` or via the ports system `make -C /usr/ports/net-im/discordo install clean`.
-- Nix: Add `pkgs.discordo` to `environment.systemPackages` or `home.packages`.
-
-- Windows (Scoop):
-
-```sh
-scoop bucket add vvxrtues https://github.com/vvirtues/bucket
-scoop install discordo
-```
+The binary is not code signed, so Windows SmartScreen may warn on first run.
 
 ### Building from source
 
+Only Windows x64 is built and tested. macOS and Linux also need [libdave](https://github.com/discord/libdave) installed and visible to `pkg-config` as `dave`; this is not verified here.
+
+You need Go (version in `go.mod`) and [MSYS2](https://www.msys2.org) with:
+
 ```bash
-git clone https://github.com/ayn2op/discordo
-cd discordo
-go build .
+pacman -S --needed mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-pkgconf mingw-w64-ucrt-x86_64-portaudio mingw-w64-ucrt-x86_64-opus
 ```
 
-Voice support adds native audio dependencies when building from source:
+Then, in PowerShell:
 
-- macOS: `brew install portaudio opus`
-- Windows (MSYS2): `pacman -S --needed mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-pkgconf mingw-w64-ucrt-x86_64-portaudio mingw-w64-ucrt-x86_64-opus`
-- Linux:
-  - Debian/Ubuntu: `sudo apt install build-essential pkg-config portaudio19-dev libopus-dev`
-  - Fedora: `sudo dnf install gcc pkgconf-pkg-config portaudio-devel opus-devel`
-  - Arch: `sudo pacman -S --needed base-devel pkgconf portaudio opus`
-
-Voice support and the related hotkeys build and test successfully on macOS. Windows and Linux source builds should work with the dependencies above, but they still need runtime verification on those platforms.
+```powershell
+git clone https://github.com/mattz77/discordo0
+cd discordo0
+./scripts/setup-libdave.ps1
+$dave = "$env:LOCALAPPDATA\libdave-1.1.0"
+$env:PATH = "C:\msys64\ucrt64\bin;$dave\bin;$env:PATH"
+$env:PKG_CONFIG_PATH = "$dave\pkgconfig;C:\msys64\ucrt64\lib\pkgconfig"
+$env:CGO_ENABLED = "1"
+$env:CC = "gcc"
+go build -o discordo.exe .
+```
 
 ### Wayland clipboard support
 
@@ -60,7 +58,7 @@ Voice support and the related hotkeys build and test successfully on macOS. Wind
 Set the value of the `DISCORDO_TOKEN` environment variable to the authentication token to log in with.
 
 ```sh
-DISCORDO_TOKEN="OTI2MDU5NTQxNDE2Nzc5ODA2.Yc2KKA.2iZ-5JxgxG-9Ub8GHzBSn-NJjNg" discordo
+DISCORDO_TOKEN="<your token>" discordo
 ```
 
 ### QR (UI)

@@ -48,6 +48,8 @@ type messageInput struct {
 	sendMessageData *api.SendMessageData
 	cache           *cache.Cache
 	mentionsList    *mentionsList
+	// sendMessage replaces the API call in tests.
+	sendMessage func(discord.ChannelID, api.SendMessageData) error
 	lastSearch      time.Time
 
 	typingTimerMu sync.Mutex
@@ -204,15 +206,6 @@ func (mi *messageInput) send() {
 		return
 	}
 
-	// Close attached files on return
-	defer func() {
-		for _, file := range mi.sendMessageData.Files {
-			if closer, ok := file.Reader.(io.Closer); ok {
-				closer.Close()
-			}
-		}
-	}()
-
 	text = mi.processText(selected, []byte(text))
 
 	if mi.edit {
@@ -225,15 +218,29 @@ func (mi *messageInput) send() {
 		data := api.EditMessageData{Content: option.NewNullableString(text)}
 		if _, err := mi.chatView.state.EditMessageComplex(m.ChannelID, m.ID, data); err != nil {
 			slog.Error("failed to edit message", "err", err)
+			mi.SetFooter("Edit failed. Press enter to retry.")
+			return
 		}
 
 		mi.edit = false
 	} else {
 		data := mi.sendMessageData
 		data.Content = text
-		if _, err := mi.chatView.state.SendMessageComplex(selected.ID, *data); err != nil {
-			slog.Error("failed to send message in channel", "channel_id", selected.ID, "err", err)
+		send := mi.sendMessage
+		if send == nil {
+			send = func(channelID discord.ChannelID, payload api.SendMessageData) error {
+				_, err := mi.chatView.state.SendMessageComplex(channelID, payload)
+				return err
+			}
 		}
+		if err := send(selected.ID, *data); err != nil {
+			slog.Error("failed to send message in channel", "channel_id", selected.ID, "err", err)
+			// Keep the draft; rewind attachments so a retry uploads them whole.
+			rewindFiles(data.Files)
+			mi.SetFooter("Send failed. Press enter to retry.")
+			return
+		}
+		closeFiles(data.Files)
 	}
 
 	if mi.typingTimer != nil {
@@ -686,6 +693,24 @@ func (mi *messageInput) openFilePicker() {
 
 		name := filepath.Base(path)
 		mi.attach(name, file)
+	}
+}
+
+func rewindFiles(files []sendpart.File) {
+	for _, file := range files {
+		if seeker, ok := file.Reader.(io.Seeker); ok {
+			if _, err := seeker.Seek(0, io.SeekStart); err != nil {
+				slog.Error("failed to rewind attachment", "name", file.Name, "err", err)
+			}
+		}
+	}
+}
+
+func closeFiles(files []sendpart.File) {
+	for _, file := range files {
+		if closer, ok := file.Reader.(io.Closer); ok {
+			_ = closer.Close()
+		}
 	}
 }
 

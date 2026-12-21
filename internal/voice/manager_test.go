@@ -171,3 +171,18 @@ func TestMarkSpeakingExpires(t *testing.T) {
 		t.Fatalf("got events %v, want [true false]", events)
 	}
 }
+
+func TestAbortJoinClosesConnectionBeforeRemovingIt(t *testing.T) {
+	conn := &closeTrackingVoiceConn{}
+	manager := &removeTrackingVoiceManager{conn: conn}
+	vm := &VoiceManager{voiceMgr: manager, conn: conn, guildID: 42, connState: VoiceConnecting}
+
+	vm.abortJoin(conn)
+
+	if !conn.closed {
+		t.Fatal("expected abortJoin to close the opened connection")
+	}
+	if len(manager.removed) != 1 || manager.removedBeforeClose[0] {
+		t.Fatalf("expected removal after close, got %v", manager.removed)
+	}
+}

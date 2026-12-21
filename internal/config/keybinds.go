@@ -118,6 +118,8 @@ type VoiceKeybinds struct {
 	LeaveVoice   Keybind `toml:"leave_voice"`
 	ToggleMute   Keybind `toml:"toggle_mute"`
 	ToggleDeafen Keybind `toml:"toggle_deafen"`
+	// GlobalToggleMute works from any pane while connected to voice.
+	GlobalToggleMute Keybind `toml:"global_toggle_mute"`
 }
 
 type Keybinds struct {
@@ -239,6 +241,8 @@ func defaultVoiceKeybinds() VoiceKeybinds {
 		LeaveVoice:   newKeybind("q", "leave voice"),
 		ToggleMute:   newKeybind("m", "mute"),
 		ToggleDeafen: newKeybind("M", "deafen"),
+
+		GlobalToggleMute: newKeybind("ctrl+shift+m", "mute (anywhere)"),
 	}
 }
 

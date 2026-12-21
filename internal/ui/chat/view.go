@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"strings"
 	"sync"
 	"time"
 
@@ -295,6 +296,29 @@ func (v *View) withActiveVoiceManager(fn func(*voice.VoiceManager)) bool {
 	return true
 }
 
+// handleGlobalVoiceShortcut toggles mute from any pane. It consumes the key
+// only while connected, so it never steals input otherwise.
+func (v *View) handleGlobalVoiceShortcut(event *tview.KeyEvent) bool {
+	if !matchesGlobal(event, v.cfg.Keybinds.Voice.GlobalToggleMute.Keybind) {
+		return false
+	}
+	return v.withConnectedVoiceManager(func(vm *voice.VoiceManager) {
+		if _, err := vm.ToggleMute(); err != nil {
+			slog.Error("failed to toggle voice mute", "err", err)
+		}
+		v.updateVoiceStatus()
+	})
+}
+
+// matchesGlobal ignores the letter case that terminals report when shift is
+// combined with other modifiers.
+func matchesGlobal(event *tview.KeyEvent, binding keybind.Keybind) bool {
+	if event.Key() == tcell.KeyRune && event.Modifiers()&tcell.ModCtrl != 0 {
+		event = tcell.NewEventKey(tcell.KeyRune, strings.ToLower(event.Str()), event.Modifiers())
+	}
+	return keybind.Matches(event, binding)
+}
+
 func (v *View) joinVoiceChannel(channel *discord.Channel) {
 	if v.voiceManager == nil {
 		return
@@ -343,6 +367,9 @@ func (v *View) HandleEvent(event tcell.Event) tview.Command {
 		}
 	case *tview.KeyEvent:
 		redraw := tview.RedrawCommand{}
+		if v.handleGlobalVoiceShortcut(event) {
+			return redraw
+		}
 		switch {
 		case keybind.Matches(event, v.cfg.Keybinds.ToggleHelp.Keybind):
 			v.help.SetShowAll(!v.help.ShowAll())
