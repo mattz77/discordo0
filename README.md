@@ -24,7 +24,7 @@ Only Windows x64 is built and tested. macOS and Linux also need [libdave](https:
 You need Go (version in `go.mod`) and [MSYS2](https://www.msys2.org) with:
 
 ```bash
-pacman -S --needed mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-pkgconf mingw-w64-ucrt-x86_64-portaudio mingw-w64-ucrt-x86_64-opus
+pacman -S --needed mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-pkgconf mingw-w64-ucrt-x86_64-portaudio mingw-w64-ucrt-x86_64-opus mingw-w64-ucrt-x86_64-opusfile
 ```
 
 Then, in PowerShell:
