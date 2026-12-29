@@ -15,7 +15,6 @@ import (
 	disgoDiscord "github.com/disgoorg/disgo/discord"
 	disgoGateway "github.com/disgoorg/disgo/gateway"
 	disgoVoice "github.com/disgoorg/disgo/voice"
-	"github.com/disgoorg/godave/golibdave"
 	"github.com/disgoorg/snowflake/v2"
 )
 
@@ -142,9 +141,7 @@ func (vm *VoiceManager) ensureVoiceMgr() error {
 		})
 	}
 
-	vm.voiceMgr = disgoVoice.NewManager(stateUpdateFunc, userID,
-		disgoVoice.WithDaveSessionCreateFunc(golibdave.NewSession),
-	)
+	vm.voiceMgr = disgoVoice.NewManager(stateUpdateFunc, userID, managerOpts()...)
 	return nil
 }
 
@@ -231,7 +228,7 @@ func (vm *VoiceManager) Join(ctx context.Context, guildID ariDiscord.GuildID, ch
 
 	if err := conn.Open(ctx, snowflake.ID(channelID), muted, deafened); err != nil {
 		slog.Error("voice connection open failed", "err", err)
-		vm.cleanupConn()
+		vm.abortJoin(conn)
 		vm.notifyStateChange(VoiceDisconnected)
 		return err
 	}
@@ -300,14 +297,21 @@ func (vm *VoiceManager) Join(ctx context.Context, guildID ariDiscord.GuildID, ch
 	return nil
 }
 
-// abortJoin leaves the channel when audio setup fails after a successful Open.
+// abortJoin leaves the channel when a join fails.
 // Close is what sends the gateway disconnect; RemoveConn only forgets the entry.
-// It must not be used when Open itself failed.
 func (vm *VoiceManager) abortJoin(conn disgoVoice.Conn) {
+	closeConn(conn)
+	vm.cleanupConn()
+}
+
+// closeConn fecha o websocket de voz antes de sair do canal. Na ordem inversa o
+// Discord derruba o websocket primeiro e o disgo tenta reconectar para sempre.
+func closeConn(conn disgoVoice.Conn) {
+	conn.Gateway().Close()
+
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	conn.Close(ctx)
-	vm.cleanupConn()
 }
 
 // cleanupConn detaches gateway handlers and removes the disgo connection.
@@ -354,9 +358,7 @@ func (vm *VoiceManager) Leave() error {
 	vm.guildID = 0
 	vm.channelID = 0
 
-	for _, detach := range vm.detachHandlers {
-		detach()
-	}
+	detachHandlers := vm.detachHandlers
 	vm.detachHandlers = nil
 	vm.mu.Unlock()
 
@@ -377,9 +379,11 @@ func (vm *VoiceManager) Leave() error {
 	}
 
 	if conn != nil {
-		ctx, closeCancel := context.WithTimeout(context.Background(), 5*time.Second)
-		conn.Close(ctx)
-		closeCancel()
+		closeConn(conn)
+	}
+	// Só depois do Close: a confirmação de saída chega por estes handlers.
+	for _, detach := range detachHandlers {
+		detach()
 	}
 
 	// RemoveConn only forgets the entry; Conn.Close above performs the

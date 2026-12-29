@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/ayn2op/discordo/internal/config"
@@ -46,6 +47,7 @@ type View struct {
 	help           *help.Help
 
 	voiceManager *voice.VoiceManager
+	joiningVoice atomic.Bool
 
 	selectedChannel   *discord.Channel
 	selectedChannelMu sync.RWMutex
@@ -320,15 +322,20 @@ func matchesGlobal(event *tview.KeyEvent, binding keybind.Keybind) bool {
 }
 
 func (v *View) joinVoiceChannel(channel *discord.Channel) {
-	if v.voiceManager == nil {
+	// A second selection while still connecting would tear down the first one.
+	if v.voiceManager == nil || !v.joiningVoice.CompareAndSwap(false, true) {
 		return
 	}
 
 	v.prepareVoiceJoinUI(channel)
 
 	go func() {
-		// Join handles leaving the previous channel internally.
-		ctx := context.Background()
+		defer v.joiningVoice.Store(false)
+
+		// Join handles leaving the previous channel internally. The timeout
+		// keeps a stalled handshake from blocking every later join.
+		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancel()
 		if err := v.voiceManager.Join(ctx, channel.GuildID, channel.ID); err != nil {
 			slog.Error("failed to join voice channel", "err", err, "channel_id", channel.ID)
 			v.app.QueueUpdateDraw(func() {

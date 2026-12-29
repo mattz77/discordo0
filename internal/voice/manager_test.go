@@ -72,6 +72,10 @@ type closeTrackingVoiceConn struct {
 	closed bool
 }
 
+func (conn *closeTrackingVoiceConn) Gateway() disgoVoice.Gateway {
+	return fakeGateway{steps: new([]string)}
+}
+
 func (conn *closeTrackingVoiceConn) Close(context.Context) {
 	conn.closed = true
 }
