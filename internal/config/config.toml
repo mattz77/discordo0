@@ -156,7 +156,7 @@ delete_confirm = "d"
 # using the default browser application.
 open = "o"
 # Yank (copy) the selected message's content/url/id.
-yank_content = "y"
+yank_content = ["y", "ctrl+shift+c"]
 yank_url = "u"
 yank_id = "i"
 
@@ -165,6 +165,8 @@ yank_id = "i"
 [keybinds.message_input]
 # paste from clipboard (supports both text and images)
 paste = "ctrl+v"
+# Copy the selected text. Ctrl+Q also works.
+copy = "ctrl+shift+c"
 send = "enter"
 # Remove existing text or cancel reply.
 cancel = "esc"
@@ -181,13 +183,14 @@ down = "ctrl+n"
 top = "home"
 bottom = "end"
 
-# Voice channel controls (when voice panel is focused)
+# Voice channel controls (voice panel). leave_voice and toggle_deafen also work
+# from the guilds tree and the message list while in voice.
 [keybinds.voice]
 leave_voice = "q"
 toggle_mute = "m"
 toggle_deafen = "M"
 # Works from any pane. Some terminals reserve this combination.
-global_toggle_mute = "ctrl+shift+m"
+global_toggle_mute = ["f9", "ctrl+shift+m"]
 
 # style = { foreground = "", background = "", attributes = "" or ["",""],  underline = "", underline_color = "" }
 [theme.title]

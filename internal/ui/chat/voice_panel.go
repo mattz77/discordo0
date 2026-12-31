@@ -2,7 +2,6 @@ package chat
 
 import (
 	"fmt"
-	"log/slog"
 	"slices"
 	"sync"
 
@@ -243,34 +242,17 @@ func (vp *voicePanel) HandleEvent(event tcell.Event) tview.Command {
 		redraw := tview.RedrawCommand{}
 		switch {
 		case keybind.Matches(event, vp.cfg.Keybinds.Voice.LeaveVoice.Keybind):
-			if !vp.chatView.withActiveVoiceManager(func(vm *voice.VoiceManager) {
-				go func() {
-					if err := vm.Leave(); err != nil {
-						slog.Error("failed to leave voice channel", "err", err)
-					}
-					vp.chatView.app.QueueUpdateDraw(vp.chatView.updateVoiceStatus)
-				}()
-			}) {
+			if !vp.chatView.leaveVoice() {
 				return nil
 			}
 			return redraw
 		case keybind.Matches(event, vp.cfg.Keybinds.Voice.ToggleMute.Keybind):
-			if !vp.chatView.withConnectedVoiceManager(func(vm *voice.VoiceManager) {
-				if _, err := vm.ToggleMute(); err != nil {
-					slog.Error("failed to toggle voice mute", "err", err)
-				}
-				vp.chatView.updateVoiceStatus()
-			}) {
+			if !vp.chatView.toggleVoiceMute() {
 				return nil
 			}
 			return redraw
 		case keybind.Matches(event, vp.cfg.Keybinds.Voice.ToggleDeafen.Keybind):
-			if !vp.chatView.withConnectedVoiceManager(func(vm *voice.VoiceManager) {
-				if _, err := vm.ToggleDeafen(); err != nil {
-					slog.Error("failed to toggle voice deafen", "err", err)
-				}
-				vp.chatView.updateVoiceStatus()
-			}) {
+			if !vp.chatView.toggleVoiceDeafen() {
 				return nil
 			}
 			return redraw

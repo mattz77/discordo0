@@ -31,6 +31,12 @@ func (k *Keybind) UnmarshalTOML(value any) error {
 	return nil
 }
 
+func newKeybindKeys(desc string, keys ...string) Keybind {
+	binding := newKeybind(keys[0], desc)
+	binding.SetKeys(keys...)
+	return binding
+}
+
 func newKeybind(key, desc string) Keybind {
 	return Keybind{
 		Keybind: keybind.NewKeybind(
@@ -101,6 +107,7 @@ type MessagesListKeybinds struct {
 
 type MessageInputKeybinds struct {
 	Paste       Keybind `toml:"paste"`
+	Copy        Keybind `toml:"copy"`
 	Send        Keybind `toml:"send"`
 	Cancel      Keybind `toml:"cancel"`
 	TabComplete Keybind `toml:"tab_complete"`
@@ -207,7 +214,7 @@ func defaultMessagesListKeybinds() MessagesListKeybinds {
 			"delete",
 		),
 		Open:        newKeybind("o", "open"),
-		YankContent: newKeybind("y", "copy text"),
+		YankContent: newKeybindKeys("copy text", "y", "ctrl+shift+c"),
 		YankURL:     newKeybind("u", "copy url"),
 		YankID:      newKeybind("i", "copy id"),
 	}
@@ -215,6 +222,7 @@ func defaultMessagesListKeybinds() MessagesListKeybinds {
 
 func defaultMessageInputKeybinds() MessageInputKeybinds {
 	return MessageInputKeybinds{
+		Copy:           newKeybind("ctrl+shift+c", "copy selection"),
 		Paste:          newKeybind("ctrl+v", "paste"),
 		Send:           newKeybind("enter", "send"),
 		Cancel:         newKeybind("esc", "cancel"),
@@ -242,7 +250,7 @@ func defaultVoiceKeybinds() VoiceKeybinds {
 		ToggleMute:   newKeybind("m", "mute"),
 		ToggleDeafen: newKeybind("M", "deafen"),
 
-		GlobalToggleMute: newKeybind("ctrl+shift+m", "mute (anywhere)"),
+		GlobalToggleMute: newKeybindKeys("mute (anywhere)", "f9", "ctrl+shift+m"),
 	}
 }
 

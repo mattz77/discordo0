@@ -100,6 +100,9 @@ func (mi *messageInput) HandleEvent(event tcell.Event) tview.Command {
 		redraw := tview.RedrawCommand{}
 		handler := mi.TextArea.HandleEvent
 		switch {
+		case matchesGlobal(event, mi.cfg.Keybinds.MessageInput.Copy.Keybind):
+			// The text area copies on Ctrl+Q.
+			return handler(tcell.NewEventKey(tcell.KeyCtrlQ, "", tcell.ModNone))
 		case keybind.Matches(event, mi.cfg.Keybinds.MessageInput.Paste.Keybind):
 			mi.paste()
 			return handler(tcell.NewEventKey(tcell.KeyCtrlV, "", tcell.ModNone))

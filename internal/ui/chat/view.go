@@ -298,17 +298,58 @@ func (v *View) withActiveVoiceManager(fn func(*voice.VoiceManager)) bool {
 	return true
 }
 
-// handleGlobalVoiceShortcut toggles mute from any pane. It consumes the key
-// only while connected, so it never steals input otherwise.
+// handleGlobalVoiceShortcut handles the voice keys outside the voice panel. It
+// consumes a key only while in voice, so it never steals input otherwise.
 func (v *View) handleGlobalVoiceShortcut(event *tview.KeyEvent) bool {
-	if !matchesGlobal(event, v.cfg.Keybinds.Voice.GlobalToggleMute.Keybind) {
+	cfg := v.cfg.Keybinds.Voice
+	if matchesGlobal(event, cfg.GlobalToggleMute.Keybind) {
+		return v.toggleVoiceMute()
+	}
+	if !v.acceptsVoiceLetters() {
 		return false
 	}
+	switch {
+	case keybind.Matches(event, cfg.ToggleDeafen.Keybind):
+		return v.toggleVoiceDeafen()
+	case keybind.Matches(event, cfg.LeaveVoice.Keybind):
+		return v.leaveVoice()
+	}
+	return false
+}
+
+// acceptsVoiceLetters is an allow list: single letter voice keys must never be
+// taken from a pane where the user types (message input, pickers, forms).
+func (v *View) acceptsVoiceLetters() bool {
+	focus := v.app.GetFocus()
+	return focus == v.guildsTree || focus == v.messagesList
+}
+
+func (v *View) toggleVoiceMute() bool {
 	return v.withConnectedVoiceManager(func(vm *voice.VoiceManager) {
 		if _, err := vm.ToggleMute(); err != nil {
 			slog.Error("failed to toggle voice mute", "err", err)
 		}
 		v.updateVoiceStatus()
+	})
+}
+
+func (v *View) toggleVoiceDeafen() bool {
+	return v.withConnectedVoiceManager(func(vm *voice.VoiceManager) {
+		if _, err := vm.ToggleDeafen(); err != nil {
+			slog.Error("failed to toggle voice deafen", "err", err)
+		}
+		v.updateVoiceStatus()
+	})
+}
+
+func (v *View) leaveVoice() bool {
+	return v.withActiveVoiceManager(func(vm *voice.VoiceManager) {
+		go func() {
+			if err := vm.Leave(); err != nil {
+				slog.Error("failed to leave voice channel", "err", err)
+			}
+			v.app.QueueUpdateDraw(v.updateVoiceStatus)
+		}()
 	})
 }
 

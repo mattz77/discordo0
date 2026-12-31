@@ -875,7 +875,7 @@ func (ml *messagesList) HandleEvent(event tcell.Event) tview.Command {
 		case keybind.Matches(event, ml.cfg.Keybinds.MessagesList.YankID.Keybind):
 			ml.yankID()
 			return nil
-		case keybind.Matches(event, ml.cfg.Keybinds.MessagesList.YankContent.Keybind):
+		case matchesGlobal(event, ml.cfg.Keybinds.MessagesList.YankContent.Keybind):
 			ml.yankContent()
 			return nil
 		case keybind.Matches(event, ml.cfg.Keybinds.MessagesList.YankURL.Keybind):

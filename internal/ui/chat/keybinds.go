@@ -22,7 +22,24 @@ func (v *View) FullHelp() [][]keybind.Keybind {
 		full = append(full, active.FullHelp()...)
 	}
 	full = append(full, v.baseFullHelp()...)
+	if voiceKeys := v.voiceHelp(); len(voiceKeys) > 0 {
+		full = append(full, voiceKeys)
+	}
 	return full
+}
+
+// voiceHelp lists the voice keys usable from the focused pane. The voice panel
+// already lists its own.
+func (v *View) voiceHelp() []keybind.Keybind {
+	if v.voicePanel == nil || v.app == nil || !v.voicePanel.shouldShow() || v.app.GetFocus() == v.voicePanel {
+		return nil
+	}
+	cfg := v.cfg.Keybinds.Voice
+	keys := []keybind.Keybind{cfg.GlobalToggleMute.Keybind}
+	if v.acceptsVoiceLetters() {
+		keys = append(keys, cfg.ToggleDeafen.Keybind, cfg.LeaveVoice.Keybind)
+	}
+	return keys
 }
 
 func (v *View) activeKeyMap() help.KeyMap {
@@ -55,7 +72,7 @@ func (v *View) baseShortHelp() []keybind.Keybind {
 		short = append(short, cfg.FocusMessageInput.Keybind)
 	}
 	short = append(short, cfg.ToggleGuildsTree.Keybind, cfg.ToggleChannelsPicker.Keybind, cfg.ToggleHelp.Keybind)
-	return short
+	return append(short, v.voiceHelp()...)
 }
 
 func (v *View) baseFullHelp() [][]keybind.Keybind {
